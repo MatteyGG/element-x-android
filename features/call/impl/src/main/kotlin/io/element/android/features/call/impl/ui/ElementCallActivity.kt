@@ -13,6 +13,7 @@ import android.app.PictureInPictureParams
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.media.projection.MediaProjectionManager
 import android.util.Rational
 import android.view.WindowManager
 import android.webkit.PermissionRequest
@@ -44,6 +45,7 @@ import io.element.android.features.call.impl.pip.PictureInPicturePresenter
 import io.element.android.features.call.impl.pip.PictureInPictureState
 import io.element.android.features.call.impl.pip.PipView
 import io.element.android.features.call.impl.services.CallForegroundService
+import io.element.android.features.call.impl.services.MediaProjectionBridgeService
 import io.element.android.features.call.impl.utils.CallIntentDataParser
 import io.element.android.features.enterprise.api.EnterpriseService
 import io.element.android.libraries.androidutils.browser.ConsoleMessageLogger
@@ -75,8 +77,10 @@ class ElementCallActivity :
     private lateinit var presenter: Presenter<CallScreenState>
 
     private var requestPermissionCallback: RequestPermissionCallback? = null
+    private var requestScreenSharePermissionCallback: RequestScreenSharePermissionCallback? = null
 
     private val requestPermissionsLauncher = registerPermissionResultLauncher()
+    private val requestScreenSharePermissionLauncher = registerScreenSharePermissionResultLauncher()
 
     private val webViewTarget = mutableStateOf<CallType?>(null)
 
@@ -135,7 +139,10 @@ class ElementCallActivity :
                     requestPermissions = { permissions, callback ->
                         requestPermissionCallback = callback
                         requestPermissionsLauncher.launch(permissions)
-                    }
+                    },
+                    requestScreenSharePermission = { callback ->
+                        launchScreenSharePermissionRequest(callback)
+                    },
                 )
             }
         }
@@ -157,7 +164,7 @@ class ElementCallActivity :
         val pipEventSink by rememberUpdatedState(pipState.eventSink)
         DisposableEffect(Unit) {
             val listener = Runnable {
-                if (requestPermissionCallback != null) {
+                if (requestPermissionCallback != null || requestScreenSharePermissionCallback != null) {
                     Timber.tag(loggerTag.value).w("Ignoring onUserLeaveHint event because user is asked to grant permissions")
                 } else {
                     pipEventSink(PictureInPictureEvents.EnterPictureInPicture)
@@ -190,8 +197,10 @@ class ElementCallActivity :
 
     override fun onDestroy() {
         super.onDestroy()
+        requestScreenSharePermissionCallback = null
         audioFocus.releaseAudioFocus()
         CallForegroundService.stop(this)
+        MediaProjectionBridgeService.stop(this)
         pictureInPicturePresenter.setPipView(null)
     }
 
@@ -254,6 +263,45 @@ class ElementCallActivity :
             callback(permissionsToGrant.toTypedArray())
             requestPermissionCallback = null
         }
+    }
+
+    private fun registerScreenSharePermissionResultLauncher(): ActivityResultLauncher<Intent> {
+        return registerForActivityResult(
+            ActivityResultContracts.StartActivityForResult()
+        ) { result ->
+            val callback = requestScreenSharePermissionCallback
+            requestScreenSharePermissionCallback = null
+
+            val granted = result.resultCode == RESULT_OK && result.data != null
+            if (granted) {
+                MediaProjectionBridgeService.start(
+                    context = this,
+                    resultCode = result.resultCode,
+                    resultData = requireNotNull(result.data)
+                )
+            } else {
+                MediaProjectionBridgeService.stop(this)
+            }
+            callback?.invoke(granted)
+        }
+    }
+
+    private fun launchScreenSharePermissionRequest(callback: RequestScreenSharePermissionCallback) {
+        val mediaProjectionManager = getSystemService(MediaProjectionManager::class.java)
+        if (mediaProjectionManager == null) {
+            Timber.tag(loggerTag.value).w("MediaProjectionManager is not available on this device")
+            callback(false)
+            return
+        }
+
+        if (requestScreenSharePermissionCallback != null) {
+            Timber.tag(loggerTag.value).w("A screen share permission request is already in progress")
+            callback(false)
+            return
+        }
+
+        requestScreenSharePermissionCallback = callback
+        requestScreenSharePermissionLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
     }
 
     @RequiresApi(Build.VERSION_CODES.O)

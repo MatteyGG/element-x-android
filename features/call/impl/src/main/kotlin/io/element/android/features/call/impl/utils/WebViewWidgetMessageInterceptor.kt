@@ -78,6 +78,18 @@ class WebViewWidgetMessageInterceptor(
                     """
                         window.addEventListener('message', function(event) {
                             let message = {data: event.data, origin: event.origin}
+                            // Host-handled widget actions should not be forwarded to the Matrix widget driver.
+                            if (!message.data.response && message.data.api == "fromWidget" && window.__elementXHandleWidgetAction) {
+                                try {
+                                    const handled = window.__elementXHandleWidgetAction(message.data);
+                                    if (handled === true) {
+                                        ${"console.log('message handled natively: ' + JSON.stringify(event.data));".takeIf { BuildConfig.DEBUG }}
+                                        return;
+                                    }
+                                } catch (error) {
+                                    console.warn('native widget action handler failed', error);
+                                }
+                            }
                             if (message.data.response && message.data.api == "toWidget"
                                 || !message.data.response && message.data.api == "fromWidget") {
                                 let json = JSON.stringify(event.data) 

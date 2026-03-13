@@ -69,6 +69,22 @@ includeProjects(File(rootDir, "features"), ":features")
 includeProjects(File(rootDir, "libraries"), ":libraries")
 includeProjects(File(rootDir, "services"), ":services")
 
+val localElementCallEmbeddedBuild = File(rootDir, "_ext_element_call/embedded/android")
+val localElementCallEmbeddedAssets = File(localElementCallEmbeddedBuild, "lib/src/main/assets/element-call")
+if (localElementCallEmbeddedBuild.exists() && localElementCallEmbeddedAssets.exists()) {
+    includeBuild(localElementCallEmbeddedBuild) {
+        dependencySubstitution {
+            substitute(module("io.element.android:element-call-embedded")).using(project(":lib"))
+        }
+    }
+    logger.lifecycle("Using local Element Call embedded build from ${localElementCallEmbeddedBuild.path}")
+} else if (localElementCallEmbeddedBuild.exists()) {
+    logger.lifecycle(
+        "Local Element Call checkout found at ${localElementCallEmbeddedBuild.path}, but embedded assets are missing. " +
+            "Build/copy the Element Call dist into embedded/android/lib/src/main/assets/element-call to enable local substitution."
+    )
+}
+
 // Uncomment to include the compound-android module as a local dependency so you can work on it locally.
 // You will also need to clone it in the specified folder.
 // includeBuild("checkouts/compound-android") {
