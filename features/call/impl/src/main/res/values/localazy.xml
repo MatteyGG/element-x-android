@@ -6,6 +6,12 @@
   <string name="call_screen_share_action_denied_android">"Screen share denied"</string>
   <string name="call_screen_share_action_granted_android">"Screen share permission granted"</string>
   <string name="call_screen_share_action_start_android">"Share screen"</string>
+  <string name="call_screen_share_quality_dialog_title_android">"Screen share quality"</string>
+  <string name="call_screen_share_quality_dialog_subtitle_android">"Choose quality before starting stream"</string>
+  <string name="call_screen_share_quality_lossless_android">"Lossless (max quality, highest traffic)"</string>
+  <string name="call_screen_share_quality_high_android">"High (1080p)"</string>
+  <string name="call_screen_share_quality_balanced_android">"Balanced (720p)"</string>
+  <string name="call_screen_share_quality_minimal_android">"Minimal (480p, lowest traffic)"</string>
   <string name="call_screen_share_foreground_service_channel_title_android">"Screen sharing"</string>
   <string name="call_screen_share_foreground_service_message_android">"Tap to return to screen sharing"</string>
   <string name="call_screen_share_foreground_service_title_android">"Screen sharing is active"</string>

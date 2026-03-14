@@ -20,12 +20,16 @@ import kotlinx.coroutines.flow.flowOf
 
 @ContributesBinding(AppScope::class)
 class DefaultEnterpriseService : EnterpriseService {
+    private companion object {
+        const val DEFAULT_HOMESERVER_URL = "https://matrix.stasis-wp.ru"
+    }
+
     override val isEnterpriseBuild = false
 
     override suspend fun isEnterpriseUser(sessionId: SessionId) = false
 
-    override fun defaultHomeserverList(): List<String> = emptyList()
-    override suspend fun isAllowedToConnectToHomeserver(homeserverUrl: String) = true
+    override fun defaultHomeserverList(): List<String> = listOf(DEFAULT_HOMESERVER_URL)
+    override suspend fun isAllowedToConnectToHomeserver(homeserverUrl: String) = homeserverUrl == DEFAULT_HOMESERVER_URL
 
     override suspend fun overrideBrandColor(sessionId: SessionId?, brandColor: String?) = Unit
 

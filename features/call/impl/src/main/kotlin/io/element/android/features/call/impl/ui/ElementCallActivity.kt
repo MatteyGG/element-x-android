@@ -46,6 +46,8 @@ import io.element.android.features.call.impl.pip.PictureInPictureState
 import io.element.android.features.call.impl.pip.PipView
 import io.element.android.features.call.impl.services.CallForegroundService
 import io.element.android.features.call.impl.services.MediaProjectionBridgeService
+import io.element.android.features.call.impl.services.NativeScreenCaptureSession
+import io.element.android.features.call.impl.services.ScreenShareQualityPreset
 import io.element.android.features.call.impl.utils.CallIntentDataParser
 import io.element.android.features.enterprise.api.EnterpriseService
 import io.element.android.libraries.androidutils.browser.ConsoleMessageLogger
@@ -78,6 +80,7 @@ class ElementCallActivity :
 
     private var requestPermissionCallback: RequestPermissionCallback? = null
     private var requestScreenSharePermissionCallback: RequestScreenSharePermissionCallback? = null
+    private var pendingScreenShareProjectionGrant: Pair<Int, Intent>? = null
 
     private val requestPermissionsLauncher = registerPermissionResultLauncher()
     private val requestScreenSharePermissionLauncher = registerScreenSharePermissionResultLauncher()
@@ -143,6 +146,9 @@ class ElementCallActivity :
                     requestScreenSharePermission = { callback ->
                         launchScreenSharePermissionRequest(callback)
                     },
+                    startScreenShareCapture = { preset ->
+                        startNativeScreenShareCapture(preset)
+                    },
                 )
             }
         }
@@ -198,6 +204,7 @@ class ElementCallActivity :
     override fun onDestroy() {
         super.onDestroy()
         requestScreenSharePermissionCallback = null
+        pendingScreenShareProjectionGrant = null
         audioFocus.releaseAudioFocus()
         CallForegroundService.stop(this)
         MediaProjectionBridgeService.stop(this)
@@ -274,19 +281,46 @@ class ElementCallActivity :
 
             val granted = result.resultCode == RESULT_OK && result.data != null
             if (granted) {
-                MediaProjectionBridgeService.start(
-                    context = this,
-                    resultCode = result.resultCode,
-                    resultData = requireNotNull(result.data)
-                )
+                pendingScreenShareProjectionGrant = result.resultCode to Intent(requireNotNull(result.data))
             } else {
+                pendingScreenShareProjectionGrant = null
                 MediaProjectionBridgeService.stop(this)
             }
             callback?.invoke(granted)
         }
     }
 
+    private fun startNativeScreenShareCapture(preset: ScreenShareQualityPreset): Boolean {
+        NativeScreenCaptureSession.setQualityPreset(preset)
+        if (NativeScreenCaptureSession.isActive()) {
+            Timber.tag(loggerTag.value).d("Native screen capture already active, updated preset to $preset")
+            return true
+        }
+
+        val pendingGrant = pendingScreenShareProjectionGrant
+        if (pendingGrant == null) {
+            Timber.tag(loggerTag.value).w("No pending MediaProjection grant available to start screen capture")
+            return false
+        }
+
+        val (resultCode, resultData) = pendingGrant
+        pendingScreenShareProjectionGrant = null
+        MediaProjectionBridgeService.start(
+            context = this,
+            resultCode = resultCode,
+            resultData = resultData
+        )
+        Timber.tag(loggerTag.value).d("Started native screen capture with preset $preset")
+        return true
+    }
+
     private fun launchScreenSharePermissionRequest(callback: RequestScreenSharePermissionCallback) {
+        if (NativeScreenCaptureSession.isActive()) {
+            Timber.tag(loggerTag.value).d("Reusing active MediaProjection session, skipping permission dialog")
+            callback(true)
+            return
+        }
+
         val mediaProjectionManager = getSystemService(MediaProjectionManager::class.java)
         if (mediaProjectionManager == null) {
             Timber.tag(loggerTag.value).w("MediaProjectionManager is not available on this device")

@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +52,7 @@ import io.element.android.features.call.impl.pip.PictureInPictureState
 import io.element.android.features.call.impl.pip.aPictureInPictureState
 import io.element.android.features.call.impl.services.NativeScreenCaptureSession
 import io.element.android.features.call.impl.services.NativeScreenFrameStore
+import io.element.android.features.call.impl.services.ScreenShareQualityPreset
 import io.element.android.features.call.impl.utils.InvalidAudioDeviceReason
 import io.element.android.features.call.impl.utils.WebViewAudioManager
 import io.element.android.features.call.impl.utils.WebViewPipController
@@ -58,6 +60,8 @@ import io.element.android.features.call.impl.utils.WebViewWidgetMessageIntercept
 import io.element.android.libraries.architecture.AsyncData
 import io.element.android.libraries.designsystem.components.ProgressDialog
 import io.element.android.libraries.designsystem.components.dialogs.ErrorDialog
+import io.element.android.libraries.designsystem.components.dialogs.ListDialog
+import io.element.android.libraries.designsystem.components.list.RadioButtonListItem
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.theme.components.Scaffold
@@ -80,6 +84,7 @@ internal fun CallScreenView(
     onConsoleMessage: (ConsoleMessage) -> Unit,
     requestPermissions: (Array<String>, RequestPermissionCallback) -> Unit,
     requestScreenSharePermission: ((RequestScreenSharePermissionCallback) -> Unit),
+    startScreenShareCapture: (ScreenShareQualityPreset) -> Boolean = { false },
     modifier: Modifier = Modifier,
 ) {
     fun handleBack() {
@@ -112,14 +117,21 @@ internal fun CallScreenView(
             var invalidAudioDeviceReason by remember { mutableStateOf<InvalidAudioDeviceReason?>(null) }
             var isScreenShareRequestInProgress by remember { mutableStateOf(false) }
             var screenShareStatus by remember { mutableStateOf<ScreenShareStatus?>(null) }
+            var showScreenShareQualityDialog by remember { mutableStateOf(false) }
+            var selectedScreenShareQualityOption by remember { mutableStateOf(2) }
             var nativePreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+            var isNativePreviewVisible by rememberSaveable { mutableStateOf(false) }
             LaunchedEffect(screenShareStatus) {
                 if (screenShareStatus != null) {
                     delay(2500)
                     screenShareStatus = null
                 }
             }
-            LaunchedEffect(Unit) {
+            LaunchedEffect(isNativePreviewVisible) {
+                if (!isNativePreviewVisible) {
+                    nativePreviewBitmap = null
+                    return@LaunchedEffect
+                }
                 while (true) {
                     nativePreviewBitmap = if (NativeScreenCaptureSession.isActive()) {
                         NativeScreenFrameStore.snapshot()?.let(::decodePreviewBitmap)
@@ -135,10 +147,20 @@ internal fun CallScreenView(
                 }
             }
 
-            val onScreenSharePermissionResult: (Boolean) -> Unit = { granted ->
+            fun notifyScreenShareResult(granted: Boolean, preset: ScreenShareQualityPreset? = null) {
                 screenShareStatus = if (granted) ScreenShareStatus.Granted else ScreenShareStatus.Denied
-                Timber.w("Native screen-share permission result: granted=$granted, webViewAttached=${callWebView != null}")
+                Timber.w(
+                    "Native screen-share flow result: granted=$granted, preset=${preset?.name ?: "none"}, webViewAttached=${callWebView != null}"
+                )
                 callWebView?.notifyScreenSharePermissionResult(granted)
+            }
+
+            val onScreenSharePermissionResult: (Boolean) -> Unit = { granted ->
+                if (!granted) {
+                    notifyScreenShareResult(granted = false)
+                } else {
+                    showScreenShareQualityDialog = true
+                }
             }
 
             fun requestNativeScreenSharePermission() {
@@ -147,6 +169,61 @@ internal fun CallScreenView(
                 requestScreenSharePermission { granted ->
                     isScreenShareRequestInProgress = false
                     onScreenSharePermissionResult(granted)
+                }
+            }
+
+            if (showScreenShareQualityDialog) {
+                ListDialog(
+                    title = stringResource(R.string.call_screen_share_quality_dialog_title_android),
+                    subtitle = stringResource(R.string.call_screen_share_quality_dialog_subtitle_android),
+                    onSubmit = {
+                        val preset = when (selectedScreenShareQualityOption) {
+                            0 -> ScreenShareQualityPreset.Lossless
+                            1 -> ScreenShareQualityPreset.High
+                            2 -> ScreenShareQualityPreset.Balanced
+                            else -> ScreenShareQualityPreset.Minimal
+                        }
+                        showScreenShareQualityDialog = false
+                        val started = startScreenShareCapture(preset)
+                        notifyScreenShareResult(granted = started, preset = preset)
+                    },
+                    onDismissRequest = {
+                        showScreenShareQualityDialog = false
+                        notifyScreenShareResult(granted = false)
+                    },
+                ) {
+                    item {
+                        RadioButtonListItem(
+                            headline = stringResource(R.string.call_screen_share_quality_lossless_android),
+                            selected = selectedScreenShareQualityOption == 0,
+                            onSelect = { selectedScreenShareQualityOption = 0 },
+                            compactLayout = true,
+                        )
+                    }
+                    item {
+                        RadioButtonListItem(
+                            headline = stringResource(R.string.call_screen_share_quality_high_android),
+                            selected = selectedScreenShareQualityOption == 1,
+                            onSelect = { selectedScreenShareQualityOption = 1 },
+                            compactLayout = true,
+                        )
+                    }
+                    item {
+                        RadioButtonListItem(
+                            headline = stringResource(R.string.call_screen_share_quality_balanced_android),
+                            selected = selectedScreenShareQualityOption == 2,
+                            onSelect = { selectedScreenShareQualityOption = 2 },
+                            compactLayout = true,
+                        )
+                    }
+                    item {
+                        RadioButtonListItem(
+                            headline = stringResource(R.string.call_screen_share_quality_minimal_android),
+                            selected = selectedScreenShareQualityOption == 3,
+                            onSelect = { selectedScreenShareQualityOption = 3 },
+                            compactLayout = true,
+                        )
+                    }
                 }
             }
 
@@ -631,6 +708,18 @@ internal fun CallScreenView(
 
                                 @Suppress("unused")
                                 @JavascriptInterface
+                                fun isPreviewVisible(): Boolean {
+                                    return isNativePreviewVisible
+                                }
+
+                                @Suppress("unused")
+                                @JavascriptInterface
+                                fun setPreviewVisible(visible: Boolean) {
+                                    isNativePreviewVisible = visible
+                                }
+
+                                @Suppress("unused")
+                                @JavascriptInterface
                                 fun reportStatus(message: String?) {
                                     Timber.w("ScreenShareBridgeJS: ${message.orEmpty()}")
                                 }
@@ -656,40 +745,35 @@ internal fun CallScreenView(
                         .padding(16.dp),
                     horizontalAlignment = Alignment.End,
                 ) {
-                    nativePreviewBitmap?.let { bitmap ->
-                        Text(
-                            modifier = Modifier.padding(bottom = 6.dp),
-                            text = "Native preview",
-                            color = ElementTheme.colors.textPrimary,
-                            style = ElementTheme.typography.fontBodyXsRegular,
-                        )
-                        AndroidView(
-                            modifier = Modifier
-                                .padding(bottom = 8.dp)
-                                .size(width = 120.dp, height = 200.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .border(1.dp, ElementTheme.colors.borderAccentSubtle, RoundedCornerShape(16.dp))
-                                .background(ElementTheme.colors.bgSubtleSecondary),
-                            factory = { context ->
-                                ImageView(context).apply {
-                                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    if (isNativePreviewVisible) {
+                        nativePreviewBitmap?.let { bitmap ->
+                            AndroidView(
+                                modifier = Modifier
+                                    .padding(bottom = 8.dp)
+                                    .size(width = 120.dp, height = 200.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .border(1.dp, ElementTheme.colors.borderAccentSubtle, RoundedCornerShape(16.dp))
+                                    .background(ElementTheme.colors.bgSubtleSecondary),
+                                factory = { context ->
+                                    ImageView(context).apply {
+                                        scaleType = ImageView.ScaleType.FIT_CENTER
+                                    }
+                                },
+                                update = { imageView ->
+                                    imageView.setImageBitmap(bitmap)
                                 }
-                            },
-                            update = { imageView ->
-                                imageView.setImageBitmap(bitmap)
-                            }
-                        )
+                            )
+                        }
                     }
                     screenShareStatus?.let { status ->
-                        Text(
-                            modifier = Modifier.padding(bottom = 8.dp),
-                            text = when (status) {
-                                ScreenShareStatus.Granted -> stringResource(R.string.call_screen_share_action_granted_android)
-                                ScreenShareStatus.Denied -> stringResource(R.string.call_screen_share_action_denied_android)
-                            },
-                            color = ElementTheme.colors.textPrimary,
-                            style = ElementTheme.typography.fontBodySmMedium,
-                        )
+                        if (status == ScreenShareStatus.Denied) {
+                            Text(
+                                modifier = Modifier.padding(bottom = 8.dp),
+                                text = stringResource(R.string.call_screen_share_action_denied_android),
+                                color = ElementTheme.colors.textPrimary,
+                                style = ElementTheme.typography.fontBodySmMedium,
+                            )
+                        }
                     }
                 }
             }

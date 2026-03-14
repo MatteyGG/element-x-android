@@ -326,7 +326,7 @@ private fun OnBoardingButtons(
                     .fillMaxWidth()
             )
         }
-        if (state.canCreateAccount) {
+        if (state.canCreateAccount || (state.defaultAccountProvider != null && state.isAddingAccount.not())) {
             TextButton(
                 text = stringResource(id = R.string.screen_onboarding_sign_up),
                 onClick = onCreateAccount,

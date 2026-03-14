@@ -19,6 +19,7 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedInject
 import io.element.android.annotations.ContributesNode
 import io.element.android.features.login.impl.util.openLearnMorePage
+import io.element.android.features.login.impl.util.openRegistrationPage
 import io.element.android.libraries.architecture.NodeInputs
 import io.element.android.libraries.architecture.callback
 import io.element.android.libraries.architecture.inputs
@@ -65,7 +66,7 @@ class OnBoardingNode(
             state = state,
             modifier = modifier,
             onSignIn = callback::navigateToSignInFlow,
-            onCreateAccount = callback::navigateToSignUpFlow,
+            onCreateAccount = { openRegistrationPage(context) },
             onSignInWithQrCode = callback::navigateToQrCode,
             onReportProblem = callback::navigateToBugReport,
             onOidcDetails = callback::navigateToOidc,
