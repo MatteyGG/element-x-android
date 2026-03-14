@@ -94,10 +94,14 @@ dependencies {
 }
 
 sqldelight {
+    val verifyMigrationsFlag = providers
+        .gradleProperty("sqldelight.verifyMigrations")
+        .map { it.toBoolean() }
+        .getOrElse(true)
     databases {
         create("PushDatabase") {
             schemaOutputDirectory = File("src/main/sqldelight/databases")
-            verifyMigrations = true
+            verifyMigrations = verifyMigrationsFlag
         }
     }
 }
