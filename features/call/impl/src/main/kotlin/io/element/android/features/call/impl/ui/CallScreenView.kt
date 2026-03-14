@@ -28,10 +28,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,7 +38,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
@@ -49,7 +45,6 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.element.android.compound.theme.ElementTheme
-import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.call.impl.R
 import io.element.android.features.call.impl.pip.PictureInPictureEvents
 import io.element.android.features.call.impl.pip.PictureInPictureState
@@ -65,7 +60,6 @@ import io.element.android.libraries.designsystem.components.ProgressDialog
 import io.element.android.libraries.designsystem.components.dialogs.ErrorDialog
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
-import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.Scaffold
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.ui.strings.CommonStrings
@@ -697,26 +691,6 @@ internal fun CallScreenView(
                             style = ElementTheme.typography.fontBodySmMedium,
                         )
                     }
-                    FilledIconButton(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .border(1.dp, ElementTheme.colors.borderAccentSubtle, CircleShape)
-                            .alpha(if (isScreenShareRequestInProgress) 0.6f else 1f),
-                        onClick = {
-                            callWebView?.startEmbeddedScreenShareFlow()
-                                ?: requestNativeScreenSharePermission()
-                        },
-                        enabled = true,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = ElementTheme.colors.iconAccentPrimary,
-                            contentColor = ElementTheme.colors.iconOnSolidPrimary,
-                        )
-                    ) {
-                        Icon(
-                            imageVector = CompoundIcons.ShareScreenSolid(),
-                            contentDescription = stringResource(R.string.call_screen_share_action_start_android),
-                        )
-                    }
                 }
             }
             when (state.urlState) {
@@ -753,56 +727,6 @@ private fun WebView.notifyScreenSharePermissionResult(granted: Boolean) {
             """.trimIndent(),
             { result ->
                 Timber.w("WebView JS permission dispatch completed with result: $result")
-            }
-        )
-    }
-}
-
-private fun WebView.startEmbeddedScreenShareFlow() {
-    post {
-        evaluateJavascript(
-            """
-            (() => {
-              const controls = window.controls;
-              const tryInvoke = (name, ...args) => {
-                const fn = controls?.[name];
-                if (typeof fn !== 'function') return false;
-                try {
-                  fn(...args);
-                  console.info(`[ElementX] invoked controls.${'$'}{name} from native button`);
-                  return true;
-                } catch (error) {
-                  console.warn(`[ElementX] controls.${'$'}{name} failed`, error);
-                  return false;
-                }
-              };
-              const invoked = (
-                tryInvoke('toggleScreensharing') ||
-                tryInvoke('toggleScreenSharing') ||
-                tryInvoke('startScreensharing') ||
-                tryInvoke('startScreenSharing')
-              );
-              if (invoked) return 'controls';
-
-              const selectors = [
-                'button[data-testid="incall_screenshare"]',
-                'button[data-testid*="screen" i]',
-                '[aria-label*="Share" i]',
-                '[aria-label*="Screen" i]'
-              ];
-              for (const selector of selectors) {
-                const button = document.querySelector(selector);
-                if (button) {
-                  button.click();
-                  console.info(`[ElementX] clicked screen share button via ${'$'}{selector}`);
-                  return selector;
-                }
-              }
-              return 'missing';
-            })();
-            """.trimIndent(),
-            { result ->
-                Timber.w("Embedded screen-share flow trigger result: $result")
             }
         )
     }
