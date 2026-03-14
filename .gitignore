@@ -115,3 +115,5 @@ lint/tmp/
 .DS_Store
 
 checkouts/**
+.tmp/
+_ext_element_call/
